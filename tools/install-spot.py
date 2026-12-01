@@ -84,7 +84,9 @@ def build_boot_image(rescue, lineage_boot, alpine_tgz, kernel, out):
     rescue initramfs on Alpine's base, from the release's rescue bundle."""
     j = os.path.join
     mk = [sys.executable, j(rescue, 'host', 'mkimage.py'), '--kernel-image', lineage_boot, '--rootfs', alpine_tgz,
-          '--init', j(repo_root(), 'tools', 'linux', 'init'), '--add', j(rescue, 'busybox.static') + '=/bin/busybox.static']
+          '--init', j(repo_root(), 'tools', 'linux', 'init'),
+          '--copy', j(repo_root(), 'tools', 'linux', 'rootfs', 'etc', 'mdev.conf') + '=/etc/mdev.conf',
+          '--add', j(rescue, 'busybox.static') + '=/bin/busybox.static']
     if kernel:
         mk += ['--kernel', kernel]
     for t in ('fbprobe', 'audioprobe', 'rebootto'):

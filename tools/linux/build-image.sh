@@ -75,6 +75,7 @@ mini=$(ls "$INPUTS"/alpine-minirootfs-*-armv7.tar.gz | head -1)
 	--rootfs "$(W "$mini")" \
 	"${apks[@]}" \
 	--init "$H/tools/linux/init" \
+	--copy "$T/tools/linux/rootfs/etc/mdev.conf=/etc/mdev.conf" \
 	--add "$I/busybox.static=/bin/busybox.static" \
 	--add "$H/bin/fbprobe-arm=/usr/local/bin/fbprobe" \
 	--add "$H/bin/audioprobe-arm=/usr/local/bin/audioprobe" \

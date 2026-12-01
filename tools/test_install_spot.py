@@ -35,6 +35,15 @@ class SlotStoreCommands(unittest.TestCase):
         self.assertIn('tail -100 /data/techo5-linux/rescue.log', techo5lib.EVIDENCE)
         self.assertIs(spot.collect_evidence, techo5lib.collect_evidence)
 
+    def test_mdev_conf_is_in_boot_images(self):
+        with open(os.path.join(here, 'linux', 'rootfs', 'etc', 'mdev.conf'), encoding='utf-8') as f:
+            rules = {line.split()[0]: line.split()[1:] for line in f if line.strip() and not line.startswith('#')}
+        for dev in ('null', 'zero', 'full', 'random', 'urandom', 'tty', 'ptmx'):
+            self.assertEqual(rules.get(dev), ['0:0', '666'], dev)
+        for builder in (os.path.join(here, 'install-spot.py'), os.path.join(here, 'linux', 'build-image.sh')):
+            with open(builder, encoding='utf-8') as f:
+                self.assertIn('mdev.conf', f.read(), builder)
+
 
 class Followups(unittest.TestCase):
     def test_lineage_kernel(self):

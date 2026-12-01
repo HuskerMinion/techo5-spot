@@ -159,6 +159,21 @@ if ($names -notcontains 'usr/local/bin/tailscaled' -or $names -notcontains 'usr/
 foreach ($b in 'usr/bin/shairport-sync', 'usr/local/bin/techo5-shairport-sync', 'usr/local/bin/techo5-nqptp', 'usr/local/bin/techo5-librespot') {
     if ($names -notcontains $b) { throw "$tarball has no ${b}: copy TECHO5's bin/techo5-librespot-arm, techo5-shairport-sync-arm and techo5-nqptp-arm into its bin/ before building" }
 }
+# The echo canceller and the video decoder, as on the Show (TECHO5's release.ps1).
+foreach ($b in 'usr/local/bin/techo5-aec', 'usr/local/bin/techo5-ffmpeg') {
+    if ($names -notcontains $b) { throw "$tarball has no ./${b}: copy TECHO5's bin/techo5-aec-arm and bin/techo5-ffmpeg-arm into its bin/ before building" }
+}
+# What a published image must never carry (TECHO5's tools/check-image.py): SSH keys, this computer's
+# user, name or checkout paths, or a wake word model outside TECHO5's tools/fetch-inputs.py.
+$publicModels = (Select-String -Path (JoinParts $Techo5 'tools', 'fetch-inputs.py') -Pattern "'([a-z0-9_]+\.tflite)':" -AllMatches |
+    ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique) -join ','
+if (-not $publicModels) { throw "no public wake word models found in TECHO5's tools/fetch-inputs.py" }
+$scanDeny = @($env:USERNAME, $env:USER, $env:COMPUTERNAME, $root, (Resolve-Path $Techo5).Path) | Where-Object { $_ }
+$checkArgs = @((JoinParts $Techo5 'tools', 'check-image.py'), '--models', $publicModels, '--empty-keys')
+foreach ($d in $scanDeny) { $checkArgs += @('--deny', $d) }
+$py = if (Get-Command python3 -ErrorAction SilentlyContinue) { 'python3' } else { 'python' }
+& $py -I @checkArgs $tarball | ForEach-Object { Write-Host $_ }
+if ($LASTEXITCODE -ne 0) { throw "$tarball carries what no published image may (check-image.py)" }
 $daemon = Join-Path $out 'echod-arm-spot'
 Push-Location $out
 try {
