@@ -11,7 +11,8 @@
 # docs/dumps: it is the one the modules were built with, and differs from rook_defconfig),
 # CROSS_COMPILE (an aarch64 GCC; Arm's 8.3-2019.03 release), KOUT (build directory; ~/kout-rook).
 #
-# Bluetooth: core, BR/EDR, LE, RFCOMM and the virtual HCI driver. TECHO5's btbridge talks to the
+# Bluetooth and add-on UID firewalling: core, BR/EDR, LE, RFCOMM, the virtual HCI driver, and netfilter
+# xt_owner (iptables -m owner). TECHO5's btbridge talks to the
 # BCM43569A2 on /dev/ttyMT1 itself (firmware patch, baud rate, address) and hands the kernel a
 # ready controller through /dev/vhci, as it does for the Show's and the Dot's MediaTek radios.
 set -euo pipefail
@@ -50,9 +51,9 @@ mkdir -p "$KOUT"
 cp "$KCONFIG" "$KOUT/.config"
 scripts/config --file "$KOUT/.config" \
 	-e BT -e BT_BREDR -e BT_LE -e BT_RFCOMM -e BT_RFCOMM_TTY \
-	-e BT_HCIVHCI -d BT_DEBUGFS
+	-e BT_HCIVHCI -d BT_DEBUGFS -e NETFILTER_XT_MATCH_OWNER
 make -s O="$KOUT" olddefconfig
-grep -E "^CONFIG_(BT|BT_HCIVHCI|LOCALVERSION_AUTO|MODVERSIONS)=" "$KOUT/.config"
+grep -E "^CONFIG_(BT|BT_HCIVHCI|NETFILTER_XT_MATCH_OWNER|LOCALVERSION_AUTO|MODVERSIONS)=" "$KOUT/.config"
 make -j"$(nproc)" O="$KOUT" Image.gz-dtb
 echo "release: $(cat "$KOUT/include/config/kernel.release")"
 ls -la "$KOUT/arch/arm64/boot/Image.gz-dtb"
