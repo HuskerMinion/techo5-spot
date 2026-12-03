@@ -51,15 +51,16 @@ mkdir -p "$KOUT"
 cp "$KCONFIG" "$KOUT/.config"
 scripts/config --file "$KOUT/.config" \
 	-e BT -e BT_BREDR -e BT_LE -e BT_RFCOMM -e BT_RFCOMM_TTY -e BT_HIDP \
-	-e UHID -e HID_NINTENDO -e INPUT_FF_MEMLESS \
+	-e UHID -e HID_NINTENDO -e INPUT_FF_MEMLESS -e HID_SONY -e SONY_FF \
 	-e BT_HCIVHCI -d BT_DEBUGFS -e NETFILTER_XT_MATCH_OWNER
 make -s O="$KOUT" olddefconfig
 for want in CONFIG_BT=y CONFIG_BT_BREDR=y CONFIG_BT_LE=y CONFIG_BT_RFCOMM=y CONFIG_BT_RFCOMM_TTY=y \
 		CONFIG_BT_HIDP=y CONFIG_UHID=y CONFIG_HID_NINTENDO=y CONFIG_INPUT_FF_MEMLESS=y \
+		CONFIG_HID_SONY=y CONFIG_SONY_FF=y \
 		CONFIG_BT_HCIVHCI=y CONFIG_NETFILTER_XT_MATCH_OWNER=y; do
 	grep -qxF "$want" "$KOUT/.config" || { echo "config check failed: $want" >&2; exit 1; }
 done
-grep -E "^CONFIG_(BT|BT_HIDP|UHID|HID_NINTENDO|BT_HCIVHCI|NETFILTER_XT_MATCH_OWNER|LOCALVERSION_AUTO|MODVERSIONS)=" "$KOUT/.config"
+grep -E "^CONFIG_(BT|BT_HIDP|UHID|HID_NINTENDO|HID_SONY|BT_HCIVHCI|NETFILTER_XT_MATCH_OWNER|LOCALVERSION_AUTO|MODVERSIONS)=" "$KOUT/.config"
 make -j"$(nproc)" O="$KOUT" Image.gz-dtb
 echo "release: $(cat "$KOUT/include/config/kernel.release")"
 ls -la "$KOUT/arch/arm64/boot/Image.gz-dtb"
