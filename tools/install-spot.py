@@ -33,13 +33,14 @@ built from them and its own LineageOS boot image. Each step is checked before th
   4. flash     the boot image, from the bootloader's fastboot
   5. store     over the USB serial console: this unit's own vendor tree (Wi-Fi and Bluetooth drivers,
                firmware) is kept, LineageOS's system partition becomes the slot store (THIS ERASES
-               LINEAGEOS), the root filesystem goes into slot a, and with --logo the bootloader picture
-               is replaced (only if the partition still matches its backup)
+               LINEAGEOS), the root filesystem goes into slot a, and the bootloader picture becomes
+               TECHO5's (only over Amazon's own picture, and only if the partition still matches its
+               backup; --amazon-logo keeps Amazon's)
   6. watch     the first boot from slot a to a running daemon; the slot is marked good
 
 The Home Assistant key is kept in backups/<serial>/home-assistant.key (api.psk on a unit installed
 before that name) and reused, so Home Assistant keeps the device. Undo: fastboot flash boot backups/<serial>/boot-lineage-18.1.img and restore system from TWRP
-or the backups; the bootloader picture: backups/<serial>/expdb.img back to expdb.
+or the backups; the bootloader picture: backups/<serial>/expdb.img back to expdb (--amazon-logo skips it).
 """
 import argparse
 import hashlib
@@ -63,6 +64,25 @@ WIFI_MODULE = 'vendor/lib/modules/amzn-bcmdhd.ko'
 # (docs/hardware.md, "Boot logo"): 480x480, 12096 bytes at this offset.
 LOGO_OFFSET = 431416
 LOGO_SLOT = 12096
+# TECHO5's picture for that slot, as both of our Spots have booted with it since 2026-09-16 (made with
+# tools/linux/patch-lk-logo.py --bundle 431416 --size 480x480 --in-place --colors 24 from
+# logo/spot-boot-480.png), and the slot as Amazon's kaeru holds it. Only Amazon's slot is ever replaced.
+LOGO_FILE = os.path.join(repo_root(), 'logo', 'spot-boot-slot.bin')
+LOGO_SHA = '378a948623a32e3af864ad45f78856bfb05b0a0fd44d92165c857e38d7a5a0c9'
+LOGO_STOCK_SHA = '0c3e9b43292f1d85fbc0f5b480e5613401c045f48df91671b096301a77afa588'
+
+
+def logo_plan(expdb, logo):
+    """What the logo step does with this unit's saved expdb: ('write', why), ('there', why) or
+    ('keep', why), the bytes of TECHO5's slot checked first."""
+    if len(logo) != LOGO_SLOT or hashlib.sha256(logo).hexdigest() != LOGO_SHA:
+        return 'keep', "kept Amazon's boot logo: %s is not the one this installer knows" % LOGO_FILE
+    slot = hashlib.sha256(expdb[LOGO_OFFSET:LOGO_OFFSET + LOGO_SLOT]).hexdigest()
+    if slot == LOGO_SHA:
+        return 'there', 'the TECHO5 boot logo is already there'
+    if slot != LOGO_STOCK_SHA:
+        return 'keep', "kept Amazon's boot logo: this unit's bootloader (kaeru, in expdb) does not hold the picture it was made for"
+    return 'write', 'the TECHO5 boot logo goes into expdb'
 
 # What the first rescue boot (mode android) started for Wi-Fi, from tools/linux/init and techo5-lib.sh
 # (t5_wifi_up, t5_dropbear, the clock): stopped before the system partition is unmounted and erased, so
@@ -235,7 +255,9 @@ def main():
     ap.add_argument('--no-bluetooth', action='store_true', help="keep LineageOS's kernel, which has no Bluetooth")
     ap.add_argument('--kernel', help='a kernel you built (tools/linux/build-kernel.sh) instead of the release\'s')
     ap.add_argument('--rootfs', help='a root filesystem you built instead of the release\'s')
-    ap.add_argument('--logo', action='store_true', help="replace the bootloader's Amazon picture with TECHO5's (needs Pillow)")
+    ap.add_argument('--amazon-logo', action='store_true',
+                    help="keep the bootloader's Amazon picture; by default it becomes TECHO5's")
+    ap.add_argument('--logo', action='store_true', help=argparse.SUPPRESS)  # the default now; kept for old command lines
     ap.add_argument('--lineage-zip', help='install from TWRP: the LineageOS 18.1 zip for rook, installed only for its drivers')
     ap.add_argument('--wifi', help="a Wi-Fi network to join (its passphrase is asked for); needed from TWRP, since the Spot has no Wi-Fi page")
     ap.add_argument('--wifi-passphrase-file', help='a file holding the --wifi passphrase, for running from a script')
@@ -275,8 +297,6 @@ def main():
 
     # ------------------------------------------------------------------------------------ 1. checks
     step('checks')
-    if a.logo and subprocess.run([sys.executable, '-c', 'import PIL'], stderr=subprocess.DEVNULL).returncode != 0:
-        fail('--logo needs Pillow: %s -m pip install pillow' % os.path.basename(sys.executable))
     missing = [b for b in ('expdb.img', 'lk.img', 'recovery.img', 'system.img') if not os.path.exists(os.path.join(backup, b))]
     if missing and twrp:
         # Before anything is written: the same backup backup-spot.py takes, which is what makes a bad flash
@@ -382,19 +402,25 @@ def main():
     build_boot_image(rescue, los_boot, alpine(a.work), kernel, boot_out)
     note('boot image %d bytes' % os.path.getsize(boot_out))
     logo_chunk = os.path.join(backup, 'expdb-logo-chunk.bin')
-    if a.logo:
-        patched = os.path.join(backup, 'expdb-techo5.img')
-        r = subprocess.run([sys.executable, os.path.join(rescue, 'host', 'patch-lk-logo.py'), os.path.join(backup, 'expdb.img'), patched,
-                            os.path.join(repo_root(), 'logo', 'spot-boot-480.png'), '--bundle', str(LOGO_OFFSET),
-                            '--size', '480x480', '--in-place', '--colors', '24'])
-        if r.returncode != 0:
-            fail('patch-lk-logo.py failed')
-        with open(patched, 'rb') as f:
-            f.seek(LOGO_OFFSET)
-            chunk = f.read(LOGO_SLOT)
-        with open(logo_chunk, 'wb') as f:
-            f.write(chunk)
-        note('bootloader picture prepared')
+    amazon_chunk = os.path.join(backup, 'expdb-amazon-chunk.bin')
+    logo_do = False
+    if a.amazon_logo:
+        note("boot logo: Amazon's kept (--amazon-logo)")
+    elif not os.path.exists(os.path.join(backup, 'expdb.img')):
+        note("boot logo: kept Amazon's: expdb is not among the partitions saved")
+    else:
+        with open(os.path.join(backup, 'expdb.img'), 'rb') as f:
+            saved_expdb = f.read()
+        with open(LOGO_FILE, 'rb') as f:
+            logo = f.read()
+        what, why = logo_plan(saved_expdb, logo)
+        note('boot logo: ' + why)
+        if what == 'write':
+            logo_do = True
+            with open(logo_chunk, 'wb') as f:
+                f.write(logo)
+            with open(amazon_chunk, 'wb') as f:
+                f.write(saved_expdb[LOGO_OFFSET:LOGO_OFFSET + LOGO_SLOT])
     if a.build_only:
         print('\nBuild only: boot image %s and root filesystem %s; nothing written to the unit.' % (boot_out, rootfs))
         return
@@ -437,8 +463,9 @@ def main():
     note('pushing the root filesystem and checking it (about a minute or two)')
     tar_name = 'techo5-spot-rootfs-%s.tar.gz' % version
     uploads = [(rootfs, '/data/techo5-linux/' + tar_name)]
-    if a.logo:
+    if logo_do:
         uploads.append((logo_chunk, '/data/techo5-linux/expdb-logo-chunk.bin'))
+        uploads.append((amazon_chunk, '/data/techo5-linux/expdb-amazon-chunk.bin'))
     for local, remote in uploads:
         adb.push(local, remote)
         if adb.sh('md5sum ' + remote).split(' ')[0] != md5(local):
@@ -556,28 +583,40 @@ def main():
     for line in o.split('\n'):
         if line.startswith('slot a'):
             note(line)
-    if a.logo:
+    if logo_do:
         with open(os.path.join(backup, 'expdb.img'), 'rb') as f:
-            old = bytearray(f.read())
-        import hashlib
+            old = f.read()
         want_old = hashlib.md5(old).hexdigest()
         with open(logo_chunk, 'rb') as f:
-            chunk = f.read()
-        new = old[:LOGO_OFFSET] + chunk + old[LOGO_OFFSET + LOGO_SLOT:]
-        want_new = hashlib.md5(new).hexdigest()
-        o = console.run(
-            'cd /data/techo5-linux; '
-            '[ "$(md5sum /dev/mmcblk0p7 | cut -d" " -f1)" = %s ] || { echo EXPDB-CHANGED; exit; }; '
-            '[ "$(md5sum expdb-logo-chunk.bin | cut -d" " -f1)" = %s ] || { echo CHUNK-BAD; exit; }; '
-            'dd if=expdb-logo-chunk.bin of=/dev/mmcblk0p7 bs=4096 seek=%d oflag=seek_bytes conv=notrunc,fsync 2>/dev/null; sync; '
-            'echo 3 > /proc/sys/vm/drop_caches; [ "$(md5sum /dev/mmcblk0p7 | cut -d" " -f1)" = %s ] && echo LOGO-OK; rm -f expdb-logo-chunk.bin'
-            % (want_old, md5(logo_chunk), LOGO_OFFSET, want_new), 60) or ''
+            want_new = hashlib.md5(old[:LOGO_OFFSET] + f.read() + old[LOGO_OFFSET + LOGO_SLOT:]).hexdigest()
+        def put(chunk):
+            return 'dd if=%s of=/dev/mmcblk0p7 bs=4096 seek=%d oflag=seek_bytes conv=notrunc,fsync' % (chunk, LOGO_OFFSET)
+        flash_md5 = 'sync; echo 3 > /proc/sys/vm/drop_caches; md5sum /dev/mmcblk0p7 | cut -d" " -f1'
+        cmd = '; '.join([
+            'cd /data/techo5-linux',
+            '[ "$(md5sum /dev/mmcblk0p7 | cut -d" " -f1)" = %s ] || { echo EXPDB-CHANGED; exit; }' % want_old,
+            '[ "$(md5sum expdb-logo-chunk.bin | cut -d" " -f1)" = %s ] || { echo CHUNK-BAD; exit; }' % md5(logo_chunk),
+            '[ "$(md5sum expdb-amazon-chunk.bin | cut -d" " -f1)" = %s ] || { echo CHUNK-BAD; exit; }' % md5(amazon_chunk),
+            put('expdb-logo-chunk.bin') + ' || echo DD-FAILED',
+            'now=$(%s)' % flash_md5,
+            '[ "$now" = %s ] && { echo LOGO-OK; rm -f expdb-logo-chunk.bin expdb-amazon-chunk.bin; exit; }' % want_new,
+            '[ "$now" = %s ] && { echo LOGO-UNCHANGED; exit; }' % want_old,
+            put('expdb-amazon-chunk.bin'),
+            '[ "$(%s)" = %s ] && echo LOGO-RESTORED || echo LOGO-STUCK' % (flash_md5, want_old)])
+        o = console.run(cmd, 90) or ''
         if 'LOGO-OK' in o:
-            note('bootloader picture written')
+            note('boot logo: the TECHO5 boot logo written into expdb and read back from the flash')
+        elif 'CHUNK-BAD' in o:
+            note("boot logo: kept Amazon's: the pictures changed on their way to the unit, so expdb was left alone")
         elif 'EXPDB-CHANGED' in o:
-            note('expdb differs from its backup: bootloader picture left alone')
+            note("boot logo: kept Amazon's: expdb differs from its backup, so it was left alone")
+        elif 'LOGO-UNCHANGED' in o or 'LOGO-RESTORED' in o:
+            note("boot logo: kept Amazon's: writing the logo did not read back right, so Amazon's picture was put back")
         else:
-            fail('writing the bootloader picture failed (restore %s to expdb from fastboot):\n%s' % (os.path.join(backup, 'expdb.img'), o))
+            fail('writing the bootloader picture failed, and putting Amazon\'s back did not read back right either.\n'
+                 '   Do not restart the unit. From this console, write the saved copy of expdb back\n'
+                 '   (%s, pushed to the unit, then dd of=/dev/mmcblk0p7), or from fastboot:\n'
+                 '     fastboot flash expdb %s\n%s' % (os.path.join(backup, 'expdb.img'), os.path.join(backup, 'expdb.img'), o))
     console.run('sync; (sleep 2; /bin/busybox.static reboot -f) >/dev/null 2>&1 &', 3)
 
     # ------------------------------------------------------------------------------------ 6. watch
