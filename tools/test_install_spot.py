@@ -117,5 +117,36 @@ class GiftInstall(unittest.TestCase):
             self.assertIn("if not a.wifi and not gift:", f.read())
 
 
+class BootLogo(unittest.TestCase):
+    def setUp(self):
+        with open(spot.LOGO_FILE, 'rb') as f:
+            self.logo = f.read()
+        self.stock_slot = bytes(spot.LOGO_SLOT)  # stands in for Amazon's slot
+
+    def expdb(self, slot):
+        return bytes(spot.LOGO_OFFSET) + slot + bytes(100)
+
+    def test_shipped_slot_is_known(self):
+        self.assertEqual(len(self.logo), spot.LOGO_SLOT)
+        self.assertEqual(spot.hashlib.sha256(self.logo).hexdigest(), spot.LOGO_SHA)
+
+    def test_amazons_slot_is_replaced(self):
+        old = spot.LOGO_STOCK_SHA
+        spot.LOGO_STOCK_SHA = spot.hashlib.sha256(self.stock_slot).hexdigest()
+        try:
+            self.assertEqual(spot.logo_plan(self.expdb(self.stock_slot), self.logo)[0], 'write')
+        finally:
+            spot.LOGO_STOCK_SHA = old
+
+    def test_already_there(self):
+        self.assertEqual(spot.logo_plan(self.expdb(self.logo), self.logo)[0], 'there')
+
+    def test_unknown_slot_keeps_amazons(self):
+        self.assertEqual(spot.logo_plan(self.expdb(b'\1' * spot.LOGO_SLOT), self.logo)[0], 'keep')
+
+    def test_wrong_logo_file_keeps_amazons(self):
+        self.assertEqual(spot.logo_plan(self.expdb(self.stock_slot), self.logo[:-1] + b'\1')[0], 'keep')
+
+
 if __name__ == '__main__':
     unittest.main()

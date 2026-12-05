@@ -213,6 +213,11 @@ slot; only those 12096 bytes of `expdb` change, written with `dd` from the rescu
 checking the partition against its backup, and read back. The Spot boots through it. Undo: write the
 `expdb` backup back. The picture stays up until the daemon draws the clock, so no splash of its own.
 
+**2026-12-05:** `install-spot.py` now does this by default (`--amazon-logo` keeps Amazon's), from the
+slot both of our Spots boot with, `logo/spot-boot-slot.bin`, so it needs no Pillow. It replaces only
+Amazon's own picture (checked by sha256), reads expdb back from the flash, and writes Amazon's slot
+back at once if the read back is wrong.
+
 ## M7 — Installer
 
 `tools/install-spot.py`: one command from an unlocked, TWRP'd Spot to a running image, on the model
@@ -225,7 +230,7 @@ rooted adb, backed up) to TECHO5 Linux in slot a: checks, capture (the unit's Li
 vendor tree), build (kernel once, boot image, root filesystem, optional logo), provision (name, ESPHome
 key, uploads checked by md5), flash `boot`, then over the USB serial console (`tools/serial-console.ps1`,
 which finds the unit by serial; this script has since been replaced by `tools/install-spot.py`) the slot store, the install and the logo, and the first boot watched to a
-committed slot. Its build phase (now `tools/install-spot.py --build-only --logo`) is tested and reproduces the logo bytes the first
+committed slot. Its build phase (now `tools/install-spot.py --build-only`) is tested and reproduces the logo bytes the first
 unit boots with; the phases that touch a unit repeat what was done by hand on the first one but had not
 run end to end then, since that unit was already converted (past; see the next entry).
 

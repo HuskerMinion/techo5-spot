@@ -102,6 +102,12 @@ python3 tools/install-spot.py --for-someone-else
 
 It asks for no Wi-Fi network, name or key, and writes none. The Spot's first start also clears anything an earlier owner left (Home Assistant's access, logins, the phone book and the rest), so the new owner starts fresh. The Spot starts its own setup the next time it is powered on, and the new owner's Home Assistant can add it with nothing typed. Everything else (backups, image, first boot) is the same. It cannot be used with `--name`, `--wifi`, `--key-file` or `--ssh-key`.
 
+## The boot logo
+
+The installer also puts TECHO5's logo in place of Amazon's in the bootloader, so the Spot shows it from
+power-on. Only the picture's slot is written, and only over Amazon's own picture, then read back; add
+`--amazon-logo` to keep Amazon's.
+
 ## Using it
 
 The Spot has no swipe-down settings or swipe-in camera like the Show. Everything is on the ring menu.
