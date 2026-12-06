@@ -155,6 +155,22 @@ $names = @(& $tar -tzf $tarball) -replace '^\./', ''
 if ($names -notcontains 'usr/local/bin/tailscaled' -or $names -notcontains 'usr/share/licenses/tailscale/LICENSE') {
     throw "$tarball has no Tailscale, or not its license: build bin/tailscaled-arm64 with TECHO5's tools/linux/build-tailscaled.sh"
 }
+# The GPU helper over the Mesa with the kbase backend (TECHO5's build-mesa.sh --kbase: the Spot's Mali-T720
+# is behind Arm's kbase driver), with Mesa's licenses, as TECHO5's release.ps1 checks the Shows'. The
+# kbase backend's own message is in that libgallium and not in plain Mesa's.
+$gpu = $names -contains 'usr/local/bin/techo5-gpu'
+$lib = $names | Where-Object { $_ -match '^usr/lib/libgallium-.*\.so$' } | Select-Object -First 1
+if ($gpu -ne [bool]$lib) { throw "$tarball carries the GPU helper or Mesa without the other" }
+if (-not $gpu) { throw "$tarball has no GPU helper: build TECHO5's bin/techo5-gpu-arm and its Mesa (tools/linux/build-mesa.sh --kbase) before deploy-rootfs.sh" }
+if ($names -notcontains 'usr/share/licenses/mesa/MIT') { throw "$tarball carries Mesa without its licenses (usr/share/licenses/mesa)" }
+$tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("techo5-mesa-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $tmp | Out-Null
+try {
+    & $tar -xzf $tarball -C $tmp "./$lib" 2>$null
+    if ($LASTEXITCODE -ne 0) { & $tar -xzf $tarball -C $tmp $lib }
+    $hasKbase = [bool](Select-String -Path (Join-Path $tmp $lib) -SimpleMatch 'kbase: the driver speaks UK' -Quiet)
+} finally { Remove-Item -Recurse -Force $tmp }
+if (-not $hasKbase) { throw "$tarball carries Mesa without the kbase backend: build it with TECHO5's tools/linux/build-mesa.sh --kbase" }
 # AirPlay (classic and AirPlay 2) and Spotify Connect, as on the Show: TECHO5's bin/ needs the receivers' prebuilts.
 foreach ($b in 'usr/bin/shairport-sync', 'usr/local/bin/techo5-shairport-sync', 'usr/local/bin/techo5-nqptp', 'usr/local/bin/techo5-librespot') {
     if ($names -notcontains $b) { throw "$tarball has no ${b}: copy TECHO5's bin/techo5-librespot-arm, techo5-shairport-sync-arm and techo5-nqptp-arm into its bin/ before building" }
