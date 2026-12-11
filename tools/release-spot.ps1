@@ -48,7 +48,13 @@ param(
     # licenses want the source beside the binaries. Published as techo5-third-party-sources.tar.gz.
     [string]$ThirdPartySources = '',
     # Sign everything into bin/release/<version>, publish nothing.
-    [switch]$DryRun
+    [switch]$DryRun,
+    # Ship the root filesystem although the Tailscale check (TECHO5's tools/check-tailscale-pin.py) says
+    # stop: the pinned version is two or more stable series behind Tailscale's latest, a Tailscale
+    # security bulletin is newer than the pinned release, the check could not reach GitHub or
+    # tailscale.com, or the image's tailscaled is not a build of the pinned version. Each reason is
+    # printed as overridden.
+    [switch]$AllowStaleTailscale
 )
 $ErrorActionPreference = 'Stop'
 if (-not $DryRun -and (-not $ThirdPartySources -or -not (Test-Path $ThirdPartySources))) {
@@ -155,6 +161,30 @@ $names = @(& $tar -tzf $tarball) -replace '^\./', ''
 if ($names -notcontains 'usr/local/bin/tailscaled' -or $names -notcontains 'usr/share/licenses/tailscale/LICENSE') {
     throw "$tarball has no Tailscale, or not its license: build bin/tailscaled-arm64 with TECHO5's tools/linux/build-tailscaled.sh"
 }
+# A Spot gets a newer tailscaled only with a release, so a release does not ship one that has fallen
+# behind, as TECHO5's release.ps1 checks the Shows' (its tools/check-tailscale-pin.py): the version its
+# tools/linux/build-tailscaled.sh pins against Tailscale's latest release and its security bulletins,
+# and with -Binary, that the image's tailscaled is a build of the pinned version. -AllowStaleTailscale
+# ships anyway.
+$py = if (Get-Command python3 -ErrorAction SilentlyContinue) { 'python3' } else { 'python' }
+function Test-TailscalePin([string[]]$Binary = @()) {
+    $a = @((JoinParts $Techo5 'tools', 'check-tailscale-pin.py'))
+    if (-not (Test-Path $a[0])) { throw "no tools/check-tailscale-pin.py in ${Techo5}: bring that TECHO5 checkout up to date with main" }
+    if ($AllowStaleTailscale) { $a += '--allow-stale' }
+    if ($Binary) { $a += '--stamp-only' }
+    foreach ($f in $Binary) { $a += @('--binary', $f) }
+    & $py -I @a | ForEach-Object { Write-Host $_ }
+    if ($LASTEXITCODE -ne 0) { throw "the Tailscale in this release is behind, or could not be checked (TECHO5's check-tailscale-pin.py): bump TECHO5's tools/linux/build-tailscaled.sh and rebuild, or pass -AllowStaleTailscale" }
+}
+Test-TailscalePin
+$tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("techo5-bin-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $tmp | Out-Null
+try {
+    & $tar -xzf $tarball -C $tmp ./usr/local/bin/tailscaled 2>$null
+    if ($LASTEXITCODE -ne 0) { & $tar -xzf $tarball -C $tmp usr/local/bin/tailscaled }
+    if ($LASTEXITCODE -ne 0) { throw "${tarball}: usr/local/bin/tailscaled could not be read" }
+    Test-TailscalePin -Binary (JoinParts $tmp 'usr', 'local', 'bin', 'tailscaled')
+} finally { Remove-Item -Recurse -Force $tmp }
 # The GPU helper over the Mesa with the kbase backend (TECHO5's build-mesa.sh --kbase: the Spot's Mali-T720
 # is behind Arm's kbase driver), with Mesa's licenses, as TECHO5's release.ps1 checks the Shows'. The
 # kbase backend's own message is in that libgallium and not in plain Mesa's.
@@ -187,7 +217,6 @@ if (-not $publicModels) { throw "no public wake word models found in TECHO5's to
 $scanDeny = @($env:USERNAME, $env:USER, $env:COMPUTERNAME, $root, (Resolve-Path $Techo5).Path) | Where-Object { $_ }
 $checkArgs = @((JoinParts $Techo5 'tools', 'check-image.py'), '--models', $publicModels, '--empty-keys')
 foreach ($d in $scanDeny) { $checkArgs += @('--deny', $d) }
-$py = if (Get-Command python3 -ErrorAction SilentlyContinue) { 'python3' } else { 'python' }
 & $py -I @checkArgs $tarball | ForEach-Object { Write-Host $_ }
 if ($LASTEXITCODE -ne 0) { throw "$tarball carries what no published image may (check-image.py)" }
 $daemon = Join-Path $out 'echod-arm-spot'

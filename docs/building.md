@@ -156,6 +156,12 @@ Spot's boot image. The manifest names all of them, with their sha256 and size, a
 rescue bundle and runs scripts out of it on your machine. `SHA256SUMS` is published too, for checking
 a file by hand; nothing signs it, so no installer reads it.
 
+It also runs techo5's `tools/check-tailscale-pin.py`, as techo5's own release does (its
+`docs/building.md`, Tailscale): the release stops when the Tailscale that techo5 pins has fallen two or
+more stable series behind, when a Tailscale security bulletin is newer than it, when that can't be
+checked, or when the tarball's `tailscaled` isn't a build of the pinned version.
+`-AllowStaleTailscale` ships anyway and prints what it overrode.
+
 ## Where things default
 
 Everything goes into git-ignored folders in the checkout, and each can be moved with an environment
