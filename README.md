@@ -169,6 +169,41 @@ In Home Assistant these are **Night hours**, **Night starts**, **Night ends**, *
 setting as Night clock brightness on the Spot) and the **Night mode** switch, the same names as on
 the Show, so automations made for a Show work on a Spot.
 
+## Updating without internet
+
+A Spot that is kept off the internet can still be updated by hand over SSH, from release files
+downloaded on another computer. It is the same install the updater does: the new system goes into the
+slot that isn't running, on trial with 3 tries, commits itself after 5 minutes of running well, and
+falls back to the old slot by itself if it doesn't settle. The kernel is not part of an update, so the
+root filesystem is all it takes.
+
+1. From the release, download `manifest.json`, `manifest.json.sig` and `techo5-spot-rootfs.tar.gz`.
+2. Check them. `manifest.json.sig` is a raw ed25519 signature (base64) over `manifest.json`, by the
+   release key `KVUuQUbhyKwPBbIneqFEvXYSI+3Hkfu/heCTy5YNVMk=` (the one built into the firmware), and
+   the manifest pins the root filesystem's sha256. With OpenSSL 3:
+
+   ```
+   { printf '302a300506032b6570032100' | xxd -r -p; echo KVUuQUbhyKwPBbIneqFEvXYSI+3Hkfu/heCTy5YNVMk= | base64 -d; } | openssl pkey -pubin -inform DER -out techo5-release.pub.pem
+   base64 -d manifest.json.sig > manifest.sig.bin
+   openssl pkeyutl -verify -pubin -inkey techo5-release.pub.pem -rawin -in manifest.json -sigfile manifest.sig.bin
+   echo "$(jq -r '.rootfs["arm-spot"].sha256' manifest.json)  techo5-spot-rootfs.tar.gz" | sha256sum -c
+   ```
+
+   The first check prints "Signature Verified Successfully" and the second "OK". Don't go on if
+   either fails.
+3. Copy it to the Spot and install it (the name must end in `.tar.gz`; replace the version with the
+   release's):
+
+   ```
+   cat techo5-spot-rootfs.tar.gz | ssh root@<spot> 'cat > /data/techo5-linux/techo5-spot-rootfs-v1.4.73.tar.gz'
+   ssh root@<spot>
+   slotctl status    # the slot you're running should be "good": it's the fallback
+   slotctl install /data/techo5-linux/techo5-spot-rootfs-v1.4.73.tar.gz
+   rm /data/techo5-linux/techo5-spot-rootfs-v1.4.73.tar.gz; sync; reboot
+   ```
+
+   Don't run it while an update from Home Assistant is installing. No `slotctl commit` is needed.
+
 ## If the install stops at the slot store
 
 Once the installer has flashed TECHO5's boot image, the Spot runs its rescue environment (RESCUE on
