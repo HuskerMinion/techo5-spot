@@ -51,9 +51,10 @@ param(
     [switch]$DryRun,
     # Ship the root filesystem although the Tailscale check (TECHO5's tools/check-tailscale-pin.py) says
     # stop: the pinned version is two or more stable series behind Tailscale's latest, a Tailscale
-    # security bulletin is newer than the pinned release, the check could not reach GitHub or
-    # tailscale.com, or the image's tailscaled is not a build of the pinned version. Each reason is
-    # printed as overridden.
+    # security bulletin is newer than the pinned release while a newer release is out, the check could
+    # not reach GitHub or tailscale.com, or the image's tailscaled is not a build of the pinned version.
+    # Each reason is printed as overridden. (A bulletin newer than a pin that is Tailscale's latest
+    # release only warns. When GitHub refuses for asking too often, set GH_TOKEN instead.)
     [switch]$AllowStaleTailscale
 )
 $ErrorActionPreference = 'Stop'

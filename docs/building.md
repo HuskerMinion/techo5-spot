@@ -158,8 +158,10 @@ a file by hand; nothing signs it, so no installer reads it.
 
 It also runs techo5's `tools/check-tailscale-pin.py`, as techo5's own release does (its
 `docs/building.md`, Tailscale): the release stops when the Tailscale that techo5 pins has fallen two or
-more stable series behind, when a Tailscale security bulletin is newer than it, when that can't be
-checked, or when the tarball's `tailscaled` isn't a build of the pinned version.
+more stable series behind, when a Tailscale security bulletin is newer than it and a newer Tailscale
+release is out, when that can't be checked, or when the tarball's `tailscaled` isn't a build of the
+pinned version. A bulletin newer than a pin that is already Tailscale's latest release is only a
+warning that names it, to be read. If GitHub refuses for asking too often, set `GH_TOKEN`.
 `-AllowStaleTailscale` ships anyway and prints what it overrode.
 
 ## Where things default
