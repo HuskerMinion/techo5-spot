@@ -2,6 +2,10 @@
   <img src="images/rook.png" alt="ROOK" width="160">
 </p>
 
+<p align="center">
+  <a href="https://awesome.alexgaoth.com/#q=techo5-spot"><img src="https://img.shields.io/badge/listed%20in-awesome--reverse--engineered-ffb000?labelColor=0e0f0d" alt="Listed in Awesome Reverse-Engineered"></a>
+</p>
+
 # TECHO5 Spot
 
 **TECHO5 for the Echo Spot**: the TECHO5 Linux image, brought to the Amazon Echo Spot 1st
