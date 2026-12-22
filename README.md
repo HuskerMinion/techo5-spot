@@ -17,8 +17,9 @@ root filesystem and one daemon that owns the microphones, the speaker, the round
 and the Home Assistant connection (ESPHome native API), with nothing leaving the house.
 
 The daemon is TECHO5's `echod`. It began as **[EchoLocal](https://github.com/ygelfand/echolocal)**'s
-Echo Dot 2 daemon by Yuri Gelfand (MIT), and has since been developed far beyond it. Parts of EchoLocal's
-code remain, and its license is in [NOTICE](NOTICE).
+Echo Dot 2 daemon by Yuri Gelfand (MIT), and has grown a great deal since. Most of EchoLocal's original
+code is still in it, including the wake word engine, the audio client and the service framework. See
+[NOTICE](NOTICE) for the full attribution.
 
 **Installing:** [Getting started](https://github.com/HuskerMinion/techo5/blob/main/docs/getting-started.md)
 has every step from a stock Spot, in order: the Fire OS version, the amonet-rook unlock and LineageOS
