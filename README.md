@@ -16,9 +16,9 @@ Echo Show 5 2nd gen and TECHO5 Dot reached on the Echo Dot 2. No Fire OS userspa
 root filesystem and one daemon that owns the microphones, the speaker, the round screen, wake word
 and the Home Assistant connection (ESPHome native API), with nothing leaving the house.
 
-The daemon is TECHO5's `echod`, which is built on **[EchoLocal](https://github.com/ygelfand/echolocal)**
-by Yuri Gelfand (MIT): EchoLocal's Echo Dot 2 daemon, vendored and developed further, much of it
-still EchoLocal's code. See [NOTICE](NOTICE).
+The daemon is TECHO5's `echod`. It began as **[EchoLocal](https://github.com/ygelfand/echolocal)**'s
+Echo Dot 2 daemon by Yuri Gelfand (MIT), and has since been developed far beyond it. Parts of EchoLocal's
+code remain, and its license is in [NOTICE](NOTICE).
 
 **Installing:** [Getting started](https://github.com/HuskerMinion/techo5/blob/main/docs/getting-started.md)
 has every step from a stock Spot, in order: the Fire OS version, the amonet-rook unlock and LineageOS
