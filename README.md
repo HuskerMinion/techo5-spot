@@ -32,7 +32,12 @@ Building it yourself: [docs/building.md](docs/building.md).
 
 TECHO5 runs on the Echo Spot 1st gen (`rook`): voice with Home Assistant, the round screen with a touch
 ring menu, Bluetooth audio, calls, AirPlay and Spotify Connect, and signed updates.
-`tools/install-spot.py` does the install in one command from LineageOS. What exists:
+`tools/install-spot.py` does the install in one command from LineageOS.
+
+A Spot that already runs TECHO5 can move to TECHO5's own Linux 6.18, and back to 4.9. It's a choice:
+[Moving an Echo Spot to Linux 6.18](https://github.com/HuskerMinion/techo5/blob/main/docs/spot-618.md).
+
+What exists:
 
 - [docs/hardware.md](docs/hardware.md): what is known about `rook` from the unlock, TWRP, LineageOS
   and kernel sources and a stock firmware dump, each fact with its source, and what the first unit
