@@ -19,12 +19,22 @@
     techo5-spot-rescue.tar                the rescue initramfs's packages, busybox, tools and image scripts
     SHA256SUMS                            the same checksums, unsigned, for checking by hand
 
+  With -Rook618Rootfs, -Rook618Boot and -Rook618Source (all three or none) it also publishes the Spot on
+  TECHO5's Linux 6.18 kernel, which TECHO5's tools/install-spot618.py installs:
+    techo5-boot-rook618-<version>.img     the 6.18 boot image, named in the signed manifest
+    techo5-rootfs-rook618-<version>.tar.gz    its root filesystem, under the manifest key arm-rook618
+    linux-<kver>-techo5-rook618-<version>-source.tar.xz    the kernel's source, for the GPL
+
   No boot image is published: each unit's is built by tools/install-spot.py from its own LineageOS boot image.
   Nothing unit-specific is in any of them: no keys, Wi-Fi or Home Assistant identity, and no LineageOS
   vendor tree (drivers, firmware): each Spot keeps its own, and a tarball carrying one is refused.
 
 .EXAMPLE
   ./tools/release-spot.ps1 -Version v0.3.0 -Rootfs build/rootfs.tar.gz -Notes "..." -DryRun
+.EXAMPLE
+  ./tools/release-spot.ps1 -Version v0.3.0 -Rootfs build/rootfs.tar.gz -Notes "..." -DryRun `
+      -Rook618Rootfs build/rook618-rootfs.tar.gz -Rook618Boot out-rook/boot-rook.img `
+      -Rook618Source out-rook/linux-6.18.56-techo5-mt8163-source.tar.xz
 #>
 param(
     [Parameter(Mandatory)][ValidatePattern('^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$')][string]$Version,
@@ -47,10 +57,25 @@ param(
     # Shairport Sync, nqptp, librespot; NOTICE), from TECHO5's tools/linux/third-party-sources.sh: their
     # licenses want the source beside the binaries. Published as techo5-third-party-sources.tar.gz.
     [string]$ThirdPartySources = '',
+    # The Spot on TECHO5's Linux 6.18 kernel, optional and all three together. -Rook618Boot is TECHO5's
+    # tools/linux/mt8163/kernel/build.sh's boot-rook.img (BOARD=rook, the release init); -Rook618Source is the
+    # same build's linux-<kver>-techo5-mt8163-source.tar.xz; -Rook618Rootfs is tools/linux/rook618/build-rootfs.sh's
+    # tarball, made with KERNEL_IMAGE=<-Rook618Boot> and --version <-Version>. A release without them leaves the
+    # Spots on 6.18 where they are.
+    [string]$Rook618Rootfs = '',
+    [string]$Rook618Boot = '',
+    [string]$Rook618Source = '',
     # Sign everything into bin/release/<version>, publish nothing.
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
+# The 6.18 Spot ships whole or not at all: its root filesystem carries the boot image, and a kernel is published
+# only with its source (the GPL).
+$rook618Set = @(@($Rook618Rootfs, $Rook618Boot, $Rook618Source) | Where-Object { $_ })
+if ($rook618Set.Count -notin 0, 3) {
+    throw "Rook618Rootfs, Rook618Boot and Rook618Source go together: the root filesystem carries the boot image's kernel, and the kernel is published only with its source (the GPL)"
+}
+foreach ($f in $rook618Set) { if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "no file at '$f'" } }
 if (-not $DryRun -and (-not $ThirdPartySources -or -not (Test-Path $ThirdPartySources))) {
     throw "no -ThirdPartySources archive: build it with TECHO5's tools/linux/third-party-sources.sh"
 }
@@ -190,6 +215,86 @@ foreach ($d in $scanDeny) { $checkArgs += @('--deny', $d) }
 $py = if (Get-Command python3 -ErrorAction SilentlyContinue) { 'python3' } else { 'python' }
 & $py -I @checkArgs $tarball | ForEach-Object { Write-Host $_ }
 if ($LASTEXITCODE -ne 0) { throw "$tarball carries what no published image may (check-image.py)" }
+
+$rook618Named = @()
+$rook618Mk = @()
+if ($Rook618Rootfs) {
+    Write-Host "== Linux 6.18 (rook618)"
+    $conf = @(& $tar -xzOf $Rook618Rootfs ./etc/techo5/device.conf)
+    $board = $conf -match '^T5_BOARD=' | Select-Object -Last 1
+    if ($board -ne 'T5_BOARD=rook618') { throw "$Rook618Rootfs is not a rook618 root filesystem (device.conf: '$board'): build it with TECHO5's tools/linux/rook618/build-rootfs.sh" }
+    $key = $conf -match '^T5_ROOTFS_KEY=' | Select-Object -Last 1
+    if ($key -ne 'T5_ROOTFS_KEY=arm-rook618') { throw "$Rook618Rootfs asks for update key '$key', not arm-rook618: Spots on 6.18 would never take it" }
+    $release = (& $tar -xzOf $Rook618Rootfs ./etc/techo5-release) -join ''
+    if ($release -notmatch "rootfs $([regex]::Escape($Version)) .*daemon echod version $([regex]::Escape($Version)) ") {
+        throw "the 6.18 root filesystem says '$release', not $Version"
+    }
+    Write-Host $release
+    $names618 = @(& $tar -tzf $Rook618Rootfs) -replace '^\./', ''
+    if ($names618 -match '^vendor/.') { throw "$Rook618Rootfs carries a vendor tree" }
+    # The kernel has no modules, and the only firmware is wireless-regdb's regulatory database.
+    if ($names618 -match '^lib/modules/.') { throw "$Rook618Rootfs carries kernel modules; the Spot's 6.18 kernel has none" }
+    if (@($names618 -match '^lib/firmware/.') -notmatch '^lib/firmware/regulatory\.db(\.p7s)?$') { throw "$Rook618Rootfs carries firmware besides the regulatory database" }
+    foreach ($n in 'usr/share/techo5/kernel/boot-rook.img', 'usr/share/techo5/kernel/boot-rook.img.sha256', 'etc/techo5/kernel-release',
+        'etc/techo5/kernel-build', 'usr/local/bin/techo5', 'usr/local/bin/tailscaled', 'usr/share/licenses/tailscale/LICENSE',
+        'usr/local/bin/techo5-gpu', 'usr/share/licenses/mesa/MIT', 'usr/share/licenses/wireless-regdb/LICENSE', 'usr/local/bin/techo5-aec',
+        'usr/local/bin/techo5-ffmpeg', 'usr/bin/shairport-sync', 'usr/local/bin/techo5-shairport-sync', 'usr/local/bin/techo5-nqptp',
+        'usr/local/bin/techo5-librespot') {
+        if ($names618 -notcontains $n) { throw "$Rook618Rootfs has no ${n}: build it with TECHO5's tools/linux/rook618/build-rootfs.sh and all its prebuilts in bin/" }
+    }
+    $lib618 = $names618 | Where-Object { $_ -match '^usr/lib/libgallium-.*\.so$' } | Select-Object -First 1
+    if (-not $lib618) { throw "$Rook618Rootfs carries the GPU helper without Mesa" }
+    # The kernel in it is this release's boot image, by its bytes and not only by the .sha256 beside it: an update
+    # writes those bytes to the boot partition. And Mesa is the plain one: 6.18 has panfrost, not Arm's kbase driver.
+    $want = Sha256File $Rook618Boot
+    $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("techo5-rook618-" + [guid]::NewGuid())
+    New-Item -ItemType Directory -Path $tmp | Out-Null
+    try {
+        & $tar -xzf $Rook618Rootfs -C $tmp ./usr/share/techo5/kernel/boot-rook.img ./usr/share/techo5/kernel/boot-rook.img.sha256 ./etc/techo5/kernel-build "./$lib618"
+        if ($LASTEXITCODE -ne 0) { throw "${Rook618Rootfs}: its kernel files could not be read" }
+        $carried = JoinParts $tmp 'usr', 'share', 'techo5', 'kernel', 'boot-rook.img'
+        $got = Sha256File $carried
+        $said = ((Get-Content -Raw "$carried.sha256").Trim() -split '\s+')[0].ToLower()
+        $rootfsBuild = (Get-Content -Raw (JoinParts $tmp 'etc', 'techo5', 'kernel-build')).Trim()
+        $kbase618 = [bool](Select-String -Path (Join-Path $tmp $lib618) -SimpleMatch 'kbase: the driver speaks UK' -Quiet)
+    } finally { Remove-Item -Recurse -Force $tmp }
+    if ($got -ne $want -or $said -ne $want) { throw "$Rook618Rootfs carries kernel $got (its .sha256 says $said), but -Rook618Boot is ${want}: build it with KERNEL_IMAGE=$Rook618Boot" }
+    if ($kbase618) { throw "$Rook618Rootfs carries the Mesa of the 4.9 Spot (kbase): it needs the plain one" }
+    $kdir = JoinParts $Techo5 'tools', 'linux', 'mt8163', 'kernel'
+    $build = "$(@(& $py -I (Join-Path $kdir 'kernel-build-id.py') $Rook618Boot)[0])".Trim()
+    if (-not $build -or $rootfsBuild -ne $build) { throw "$Rook618Rootfs is for kernel build '$rootfsBuild', but -Rook618Boot is build '$build'" }
+    # The microphone FPGA program is Amazon's: it is cut from each unit's own 4.9 kernel and never shipped.
+    $fpga = @($names618 -match '(?i)i2s_to_spi|(^|/)fpga[^/]*\.bin$|(^|/)lib/firmware/[^/]*fpga')
+    if ($fpga) { throw "$Rook618Rootfs carries the microphone FPGA program ($($fpga -join ', ')): it is never shipped" }
+    $fpgaScan = "import sys,tarfile,hashlib`nt=tarfile.open(sys.argv[1])`nfor m in t:`n    if m.isfile() and m.size == 30964 and hashlib.sha256(t.extractfile(m).read()).hexdigest() == '58d6afad21d97e87f8d996aec9ea6293943ab9135d2f3dba719eebd047d854b8':`n        print(m.name); sys.exit(1)"
+    & $py -I -c $fpgaScan $Rook618Rootfs
+    if ($LASTEXITCODE -ne 0) { throw "$Rook618Rootfs carries the microphone FPGA program: it is never shipped" }
+    & $py -I @checkArgs '--no-file' 'i2s_to_spi_6ch_v183.bin' $Rook618Rootfs | ForEach-Object { Write-Host $_ }
+    if ($LASTEXITCODE -ne 0) { throw "$Rook618Rootfs carries what no published image may (check-image.py)" }
+    # A release image (the release init), and the source it was built from; the hardening baseline is the LLVM one or
+    # the GCC one, by the compiler.
+    $ok = $false
+    foreach ($bl in 'hardening-baseline-rook-llvm.json', 'hardening-baseline-rook.json') {
+        $base = Join-Path $kdir $bl
+        & $py (Join-Path $kdir 'check-boot.py') --board rook --system --baseline $base $Rook618Boot | ForEach-Object { Write-Host $_ }
+        if ($LASTEXITCODE -ne 0) { continue }
+        $said = @(& $py (Join-Path $kdir 'check-source.py') --baseline $base $Rook618Source $Rook618Boot)
+        $said | ForEach-Object { Write-Host $_ }
+        if ($LASTEXITCODE -eq 0) { $ok = $true; break }
+    }
+    if (-not $ok) { throw "$Rook618Boot is not a release boot image of the 6.18 Spot, or $Rook618Source is not its source (check-boot.py, check-source.py)" }
+    $kver = ($said | Where-Object { $_ -match '^kver (\d+\.\d+\.\d+)$' } | Select-Object -Last 1) -replace '^kver ', ''
+    if (-not $kver) { throw 'check-source.py named no kernel version' }
+    $boot618 = Join-Path $out "techo5-boot-rook618-$Version.img"
+    $rootfs618 = Join-Path $out "techo5-rootfs-rook618-$Version.tar.gz"
+    $source618 = Join-Path $out "linux-$kver-techo5-rook618-$Version-source.tar.xz"
+    Copy-Item $Rook618Boot $boot618 -Force
+    Copy-Item $Rook618Rootfs $rootfs618 -Force
+    Copy-Item $Rook618Source $source618 -Force
+    $rook618Mk = @('-rootfs', "arm-rook618=$rootfs618", '-asset', $boot618)
+    $rook618Named = @($boot618, $rootfs618, $source618) | ForEach-Object { Split-Path -Leaf $_ }
+}
+
 $daemon = Join-Path $out 'echod-arm-spot'
 Push-Location $out
 try {
@@ -205,7 +310,7 @@ $from = "https://github.com/$repo/releases/download/$tag"
 & $Go run ./cmd/mkmanifest -version $Version -title "TECHO5 Spot $Version" -notes $Notes `
     -release-url "https://github.com/$repo/releases/tag/$tag" -from $from `
     -arm-spot $daemon -rootfs-arm-spot $tarball `
-    -asset (Join-Path $out $Script:SpotKernelAsset) -asset (Join-Path $out $Script:SpotRescueAsset) `
+    -asset (Join-Path $out $Script:SpotKernelAsset) -asset (Join-Path $out $Script:SpotRescueAsset) @rook618Mk `
     -out (Join-Path $out 'manifest.json') -sign-key $SignKey
 if ($LASTEXITCODE -ne 0) { Pop-Location; throw 'mkmanifest failed' }
 Pop-Location
@@ -219,6 +324,7 @@ if ($ThirdPartySources) {
     Copy-Item $ThirdPartySources (Join-Path $out 'techo5-third-party-sources.tar.gz') -Force
     $names += 'techo5-third-party-sources.tar.gz'
 }
+$names += $rook618Named
 # SHA256SUMS: for checking a download by hand. The installer reads the signed manifest instead, which
 # names the kernel and the rescue bundle too; nothing signs this file, so it says nothing about who
 # served the files it describes.
@@ -227,6 +333,9 @@ $sums = $names | ForEach-Object { "$(Sha256File (Join-Path $out $_))  $_" }
 Get-Content (Join-Path $out 'SHA256SUMS')
 
 $gplNote = "The Bluetooth kernel ($Script:SpotKernelAsset, Linux 4.9, GPL-2.0) is built by tools/linux/build-kernel.sh from the LineageOS rook kernel source (amazon-oss) with the configuration in tools/linux. The rescue bundle carries Alpine Linux packages (their sources: https://gitlab.alpinelinux.org/alpine/aports) and TECHO5's own tools."
+if ($Rook618Rootfs) {
+    $gplNote += " The Linux 6.18 boot image (techo5-boot-rook618-$Version.img, GPL-2.0) is built from the published linux-$kver-techo5-rook618-$Version-source.tar.xz with TECHO5's tools/linux/mt8163/kernel."
+}
 if ($DryRun) {
     Write-Host "Dry run: release files are in $out; nothing published."
     return
