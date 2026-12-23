@@ -76,8 +76,8 @@ Leave the Spot running LineageOS, with USB connected:
 python3 tools/install-spot.py
 ```
 
-It asks what to call the Spot in Home Assistant. Then it shows a summary and asks once more before it erases
-LineageOS. After that, sit back. It checks every download, installs TECHO5, and waits for the first boot. It also
+It asks what to call the Spot in Home Assistant. Then it shows a summary and has you type `ERASE` before it
+erases LineageOS. After that, sit back. It checks every download, installs TECHO5, and waits for the first boot. It also
 puts the TECHO5 logo in place of Amazon's.
 
 When it's done, it prints the key for Home Assistant. The Spot walks you through a short first run on its own
@@ -86,7 +86,7 @@ screen. If something needs typing, it lets you use your phone. Then the clock co
 ## Step 6: Add it to Home Assistant
 
 In Home Assistant, go to Settings → Devices & services. The Spot should be waiting under Discovered. Click Add and
-paste in the key. Missed it? It's in `backups/<serial>/home-assistant.key`.
+paste in the key. If you chose **Add it** on the Spot's first run, there's no key to paste. Missed the key? It's in `backups/<serial>/home-assistant.key`.
 
 Last thing: open the Spot's ESPHome entry, click Configure, and turn on **Allow the device to perform Home
 Assistant actions**.
@@ -102,7 +102,7 @@ From here, updates come through Home Assistant's update card. How to get around 
 | "back the unit up first" | Do step 3. If LineageOS is already running, `adb reboot recovery` takes you to TWRP. |
 | "adb is not root" | Turn on **Rooted debugging** in Developer options. |
 | "LineageOS has no saved Wi-Fi network" | Join your Wi-Fi in LineageOS, or add `--wifi "<network>"` to the command. |
-| "LineageOS here runs kernel …, not 4.9.337" | That's a different LineageOS build. Use the one from step 4. |
+| "LineageOS here runs kernel …, not 4.9.337" | That's a different LineageOS build. Use the one from step 4. That's the one the message means by "the getting started guide links". |
 | It stopped partway, and the screen says RESCUE | The Spot isn't lost. See [the next section](#if-the-install-stops-at-the-slot-store). |
 | Home Assistant doesn't find it | Add the ESPHome integration by hand with the Spot's IP address and port 6053. |
 | You want LineageOS back | Run `fastboot flash boot backups/<serial>/boot-lineage-18.1.img`, then install the LineageOS zip in TWRP. |
@@ -167,7 +167,7 @@ The first try is usually refused. A later one hangs, and then TWRP comes up. Sto
 
 | Option | What it does |
 | --- | --- |
-| `--build-only` | Downloads and builds everything, and installs nothing |
+| `--build-only` | Rebuilds everything and installs nothing. It only works after the installer has run once for this Spot |
 | `--serial <serial> --name "Kitchen" --force` | Asks nothing, for scripts |
 | `--ssh-key ~/.ssh/id_ed25519.pub` | Adds your SSH key |
 | `--amazon-logo` | Keeps Amazon's logo at boot |
@@ -182,6 +182,7 @@ Once your Spot runs TECHO5, you can move it to our own newer kernel. It's option
 ## Updating without internet
 
 If you keep your Spot off the internet, you can update it over SSH from files you download on another computer.
+You need the Spot's SSH switch on with your key, and a Linux computer with `jq`, `xxd` and OpenSSL 3.
 
 1. From the [release](https://github.com/HuskerMinion/techo5-spot/releases), download `manifest.json`,
    `manifest.json.sig` and `techo5-spot-rootfs.tar.gz`.
