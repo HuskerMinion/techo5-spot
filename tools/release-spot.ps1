@@ -250,8 +250,15 @@ if ($Rook618Rootfs) {
     $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("techo5-rook618-" + [guid]::NewGuid())
     New-Item -ItemType Directory -Path $tmp | Out-Null
     try {
-        & $tar -xzf $Rook618Rootfs -C $tmp ./usr/share/techo5/kernel/boot-rook.img ./usr/share/techo5/kernel/boot-rook.img.sha256 ./etc/techo5/kernel-build "./$lib618"
-        if ($LASTEXITCODE -ne 0) { throw "${Rook618Rootfs}: its kernel files could not be read" }
+        & $tar -xzf $Rook618Rootfs -C $tmp ./usr/share/techo5/kernel/boot-rook.img ./usr/share/techo5/kernel/boot-rook.img.sha256 ./etc/techo5/kernel-build "./$lib618" ./usr/local/bin/techo5
+        if ($LASTEXITCODE -ne 0) { throw "${Rook618Rootfs}: its files could not be read" }
+        # The same daemon as the 4.9 Spot's: a Show build, or an older commit under this version, shows here.
+        $tmp49 = Join-Path $tmp 'rootfs49'
+        New-Item -ItemType Directory -Path $tmp49 | Out-Null
+        & $tar -xzf $Rootfs -C $tmp49 ./usr/local/bin/techo5
+        if ($LASTEXITCODE -ne 0) { throw "$Rootfs has no usr/local/bin/techo5" }
+        $daemon618 = Sha256File (JoinParts $tmp 'usr', 'local', 'bin', 'techo5')
+        $daemon49 = Sha256File (JoinParts $tmp49 'usr', 'local', 'bin', 'techo5')
         $carried = JoinParts $tmp 'usr', 'share', 'techo5', 'kernel', 'boot-rook.img'
         $got = Sha256File $carried
         $said = ((Get-Content -Raw "$carried.sha256").Trim() -split '\s+')[0].ToLower()
@@ -259,6 +266,7 @@ if ($Rook618Rootfs) {
         $kbase618 = [bool](Select-String -Path (Join-Path $tmp $lib618) -SimpleMatch 'kbase: the driver speaks UK' -Quiet)
     } finally { Remove-Item -Recurse -Force $tmp }
     if ($got -ne $want -or $said -ne $want) { throw "$Rook618Rootfs carries kernel $got (its .sha256 says $said), but -Rook618Boot is ${want}: build it with KERNEL_IMAGE=$Rook618Boot" }
+    if ($daemon618 -ne $daemon49) { throw "$Rootfs and $Rook618Rootfs carry different usr/local/bin/techo5: build both from the same tree, with the same --version, and the same PREBUILT_DAEMON or BUILD_DATE" }
     if ($kbase618) { throw "$Rook618Rootfs carries the Mesa of the 4.9 Spot (kbase): it needs the plain one" }
     $kdir = JoinParts $Techo5 'tools', 'linux', 'mt8163', 'kernel'
     $build = "$(@(& $py -I (Join-Path $kdir 'kernel-build-id.py') $Rook618Boot)[0])".Trim()
