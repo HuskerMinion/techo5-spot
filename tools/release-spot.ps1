@@ -204,6 +204,10 @@ foreach ($b in 'usr/bin/shairport-sync', 'usr/local/bin/techo5-shairport-sync', 
 foreach ($b in 'usr/local/bin/techo5-aec', 'usr/local/bin/techo5-ffmpeg') {
     if ($names -notcontains $b) { throw "$tarball has no ./${b}: copy TECHO5's bin/techo5-aec-arm and bin/techo5-ffmpeg-arm into its bin/ before building" }
 }
+# Amazon's wake engine runs in these two, as on the Show.
+foreach ($b in 'usr/local/lib/techo5/pryon_stream', 'usr/local/lib/techo5/vendorwake-exec') {
+    if ($names -notcontains $b) { throw "$tarball has no ${b}: copy TECHO5's bin/pryon_stream-arm into its bin/ before building" }
+}
 # What a published image must never carry (TECHO5's tools/check-image.py): SSH keys, this computer's
 # user, name or checkout paths, or a wake word model outside TECHO5's tools/fetch-inputs.py.
 $publicModels = (Select-String -Path (JoinParts $Techo5 'tools', 'fetch-inputs.py') -Pattern "'([a-z0-9_]+\.tflite)':" -AllMatches |
@@ -239,7 +243,7 @@ if ($Rook618Rootfs) {
         'etc/techo5/kernel-build', 'usr/local/bin/techo5', 'usr/local/bin/tailscaled', 'usr/share/licenses/tailscale/LICENSE',
         'usr/local/bin/techo5-gpu', 'usr/share/licenses/mesa/MIT', 'usr/share/licenses/wireless-regdb/LICENSE', 'usr/local/bin/techo5-aec',
         'usr/local/bin/techo5-ffmpeg', 'usr/bin/shairport-sync', 'usr/local/bin/techo5-shairport-sync', 'usr/local/bin/techo5-nqptp',
-        'usr/local/bin/techo5-librespot') {
+        'usr/local/bin/techo5-librespot', 'usr/local/lib/techo5/pryon_stream', 'usr/local/lib/techo5/vendorwake-exec') {
         if ($names618 -notcontains $n) { throw "$Rook618Rootfs has no ${n}: build it with TECHO5's tools/linux/rook618/build-rootfs.sh and all its prebuilts in bin/" }
     }
     $lib618 = $names618 | Where-Object { $_ -match '^usr/lib/libgallium-.*\.so$' } | Select-Object -First 1
