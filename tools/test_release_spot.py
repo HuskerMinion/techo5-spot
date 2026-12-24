@@ -40,10 +40,15 @@ class Text(unittest.TestCase):
 
     def test_both_systems_must_carry_the_same_daemon(self):
         # one from the -Rootfs, one from the -Rook618Rootfs, compared by SHA-256 before anything is copied out
-        self.assertIn('& $tar -xzf $Rootfs -C $tmp49 ./usr/local/bin/techo5', RELEASE)
-        self.assertRegex(RELEASE, r'-xzf \$Rook618Rootfs -C \$tmp [^\n]* \./usr/local/bin/techo5\n')
+        self.assertIn('& $tar -xzf $Rootfs -C $tmp49 ./usr/local/bin/techo5 ./usr/local/bin/tailscaled', RELEASE)
+        self.assertRegex(RELEASE, r'-xzf \$Rook618Rootfs -C \$tmp [^\n]* \./usr/local/bin/techo5 \./usr/local/bin/tailscaled\r?\n')
         check = RELEASE.index('if ($daemon618 -ne $daemon49) { throw ')
         self.assertLess(check, RELEASE.index('Copy-Item $Rook618Rootfs'))
+
+    def test_the_618_system_carries_the_pinned_tailscale_and_the_same_one(self):
+        block = RELEASE[RELEASE.index('Write-Host "== Linux 6.18 (rook618)"'):RELEASE.index('Copy-Item $Rook618Rootfs')]
+        self.assertIn("Test-TailscalePin -Binary (JoinParts $tmp 'usr', 'local', 'bin', 'tailscaled')", block)
+        self.assertIn('if ($tailscale618 -ne $tailscale49) { throw ', block)
 
     def test_no_variable_runs_into_a_colon_in_a_double_quoted_string(self):
         # "$Name: ..." is read as a drive-qualified variable and refuses to parse; it must be "${Name}: ..."
