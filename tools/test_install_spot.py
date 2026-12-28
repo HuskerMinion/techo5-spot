@@ -1,8 +1,11 @@
 """Checks of the slot store command sequence in install-spot.py (run: python tools/test_install_spot.py)."""
+import hashlib
 import importlib.util
 import os
+import ssl
 import sys
 import unittest
+from unittest import mock
 
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
@@ -10,6 +13,7 @@ spec = importlib.util.spec_from_file_location('install_spot', os.path.join(here,
 spot = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(spot)
 import techo5lib  # noqa: E402
+import techo5lib as lib  # noqa: E402
 
 
 class SlotStoreCommands(unittest.TestCase):
@@ -146,6 +150,27 @@ class BootLogo(unittest.TestCase):
 
     def test_wrong_logo_file_keeps_amazons(self):
         self.assertEqual(spot.logo_plan(self.expdb(self.stock_slot), self.logo[:-1] + b'\1')[0], 'keep')
+
+
+class TrustedRoots(unittest.TestCase):
+    """GitHub's certificate passes beside an expired copy of its root (techo5-dot#215)."""
+
+    # SHA-256 of ISRG Root X1 and X2, from letsencrypt.org/certificates.
+    ROOTS = {'96bcec06264976f37460779acf28c5a7cfe8a3c0aae11a8ffcee05c0bddf08c6',
+             '69729b8e15a86efc177a57afb7171dfc64add28c2fca8cf1507e34453ccb1470'}
+
+    def test_downloads_trust_the_good_roots_and_still_check(self):
+        with mock.patch.object(lib.ssl, 'create_default_context', lambda: ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)):
+            context = lib._trust()  # a computer with no certificates of its own
+        self.assertEqual({hashlib.sha256(c).hexdigest() for c in context.get_ca_certs(binary_form=True)}, self.ROOTS)
+        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(context.check_hostname)
+
+    def test_a_download_uses_them(self):
+        with mock.patch.object(lib.urllib.request, 'urlopen') as urlopen:
+            lib._open('https://example.com/x')
+        self.assertEqual(urlopen.call_args.kwargs['context'].verify_mode, ssl.CERT_REQUIRED)
+        self.assertGreaterEqual(len(urlopen.call_args.kwargs['context'].get_ca_certs()), 2)
 
 
 if __name__ == '__main__':
